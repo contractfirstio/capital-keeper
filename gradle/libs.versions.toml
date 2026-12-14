@@ -5,6 +5,8 @@ junit = "4.13.2"
 cucumber = "7.20.1"
 junit-vintage = "5.11.4"
 junit-platform = "1.11.4"
+sqlite = "3.55.0.0"
+compose-icons = "1.7.3"
 
 [libraries]
 junit = { group = "junit", name = "junit", version.ref = "junit" }
@@ -13,6 +15,9 @@ cucumber-junit = { group = "io.cucumber", name = "cucumber-junit", version.ref =
 junit-vintage-engine = { group = "org.junit.vintage", name = "junit-vintage-engine", version.ref = "junit-vintage" }
 junit-platform-launcher = { group = "org.junit.platform", name = "junit-platform-launcher", version.ref = "junit-platform" }
 compose-ui-test = { group = "org.jetbrains.compose.ui", name = "ui-test", version.ref = "compose" }
+compose-icons-core = { group = "org.jetbrains.compose.material", name = "material-icons-core", version.ref = "compose-icons" }
+compose-icons-extended = { group = "org.jetbrains.compose.material", name = "material-icons-extended", version.ref = "compose-icons" }
+sqlite-jdbc = { group = "org.xerial", name = "sqlite-jdbc", version.ref = "sqlite" }
 
 [plugins]
 jetbrainsCompose = { id = "org.jetbrains.compose", version.ref = "compose" }

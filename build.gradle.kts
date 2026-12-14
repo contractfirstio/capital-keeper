@@ -12,10 +12,13 @@ kotlin {
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.material3)
+            implementation(libs.compose.icons.core)
+            implementation(libs.compose.icons.extended)
         }
         val desktopMain by getting {
             dependencies {
                 implementation(compose.desktop.currentOs)
+                implementation(libs.sqlite.jdbc)
             }
         }
         val desktopTest by getting {

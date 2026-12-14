@@ -1,0 +1,138 @@
+package capitalkeeper.e2e.steps
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import io.cucumber.java.After
+import io.cucumber.java.Before
+import io.cucumber.java.en.Then
+import io.cucumber.java.en.When
+import java.io.File
+
+@OptIn(ExperimentalTestApi::class)
+class WatchlistSteps {
+    private var database: File? = null
+    private var panelOrigin: Offset? = null
+
+    @Before
+    fun isolateWatchList() {
+        val file = File.createTempFile("capital-keeper-", ".db")
+        file.delete()
+        database = file
+        System.setProperty("capitalkeeper.db", file.absolutePath)
+        AppSession.open()
+    }
+
+    @After
+    fun removeWatchList() {
+        AppSession.close()
+        System.clearProperty("capitalkeeper.db")
+        val file = database ?: return
+        file.delete()
+        File("${file.path}-wal").delete()
+        File("${file.path}-shm").delete()
+    }
+
+    @When("the user adds {string} to the watch list")
+    fun theUserAddsToTheWatchList(symbol: String) {
+        AppSession.use {
+            onNodeWithText("Add symbol").performClick()
+            onNode(hasSetTextAction()).performTextInput(symbol)
+            onNodeWithText("Add", substring = false).performClick()
+        }
+    }
+
+    @Then("the watch list panel should float inside the canvas")
+    fun theWatchListPanelShouldFloatInsideTheCanvas() {
+        AppSession.use {
+            assertPanelFloatsInsideCanvas()
+        }
+    }
+
+    @When("the user drags the watch list panel")
+    fun theUserDragsTheWatchListPanel() {
+        AppSession.use {
+            panelOrigin = onNodeWithTag("watch-list-panel").fetchSemanticsNode().boundsInRoot.topLeft
+            onNodeWithText("Watch list (0)").performTouchInput {
+                down(center)
+                moveBy(Offset(120f, 80f))
+                up()
+            }
+        }
+    }
+
+    @Then("the watch list panel should sit further across the canvas")
+    fun theWatchListPanelShouldSitFurtherAcrossTheCanvas() {
+        val origin = checkNotNull(panelOrigin)
+        AppSession.use {
+            val panel = onNodeWithTag("watch-list-panel").fetchSemanticsNode().boundsInRoot
+            check(panel.left > origin.x + 40f) {
+                "panel left ${panel.left} did not move past ${origin.x}"
+            }
+            check(panel.top > origin.y + 40f) {
+                "panel top ${panel.top} did not move past ${origin.y}"
+            }
+            assertPanelFloatsInsideCanvas()
+        }
+    }
+
+    @When("the user collapses the watch list panel")
+    fun theUserCollapsesTheWatchListPanel() {
+        AppSession.use {
+            onNodeWithContentDescription("Collapse").performClick()
+        }
+    }
+
+    @Then("the watch list panel should be collapsed on the canvas")
+    fun theWatchListPanelShouldBeCollapsedOnTheCanvas() {
+        AppSession.use {
+            onNodeWithText("Watch list (0)").assertIsDisplayed()
+            onNodeWithText("No symbols yet").assertDoesNotExist()
+            val canvas = onNodeWithTag("canvas").fetchSemanticsNode().boundsInRoot
+            val panel = onNodeWithTag("watch-list-panel").fetchSemanticsNode().boundsInRoot
+            check(panel.height < canvas.height / 2f) {
+                "collapsed panel height ${panel.height} is not shorter than the canvas"
+            }
+            check(panel.right < canvas.right && panel.bottom < canvas.bottom) {
+                "collapsed panel still fills the canvas"
+            }
+        }
+    }
+
+    @When("the user expands the watch list panel")
+    fun theUserExpandsTheWatchListPanel() {
+        AppSession.use {
+            onNodeWithContentDescription("Expand").performClick()
+        }
+    }
+
+    @Then("the watch list panel should fill the canvas")
+    fun theWatchListPanelShouldFillTheCanvas() {
+        AppSession.use {
+            onNodeWithText("No symbols yet").assertIsDisplayed()
+            val canvas = onNodeWithTag("canvas").fetchSemanticsNode().boundsInRoot
+            val panel = onNodeWithTag("watch-list-panel").fetchSemanticsNode().boundsInRoot
+            check(kotlin.math.abs(panel.left - canvas.left) < 1f) { "left ${panel.left}" }
+            check(kotlin.math.abs(panel.top - canvas.top) < 1f) { "top ${panel.top}" }
+            check(kotlin.math.abs(panel.right - canvas.right) < 1f) { "right ${panel.right}" }
+            check(kotlin.math.abs(panel.bottom - canvas.bottom) < 1f) { "bottom ${panel.bottom}" }
+        }
+    }
+}
+
+@OptIn(ExperimentalTestApi::class)
+private fun androidx.compose.ui.test.ComposeUiTest.assertPanelFloatsInsideCanvas() {
+    val canvas = onNodeWithTag("canvas").fetchSemanticsNode().boundsInRoot
+    val panel = onNodeWithTag("watch-list-panel").fetchSemanticsNode().boundsInRoot
+    check(panel.left > canvas.left) { "panel is flush with the canvas left edge" }
+    check(panel.top > canvas.top) { "panel is flush with the canvas top edge" }
+    check(panel.right < canvas.right) { "panel reaches the canvas right edge" }
+    check(panel.bottom < canvas.bottom) { "panel reaches the canvas bottom edge" }
+}

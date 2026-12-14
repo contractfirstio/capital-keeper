@@ -1,9 +1,288 @@
 package capitalkeeper
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CloseFullscreen
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import capitalkeeper.theme.BrandRed
+import capitalkeeper.theme.DarkBackground
+import capitalkeeper.theme.SurfaceDark
+import capitalkeeper.theme.TableHeaderBg
+import capitalkeeper.theme.TextSecondary
+
+private val PanelWidth = 640.dp
+private val PanelHeight = 560.dp
+
+private enum class PanelMode {
+    Floating,
+    Collapsed,
+    Expanded,
+}
 
 @Composable
 fun App() {
-    Text("Hello World")
+    val watchList = remember { openWatchList() }
+    var symbols by remember { mutableStateOf(watchList.symbols()) }
+    var adding by remember { mutableStateOf(false) }
+    var mode by remember { mutableStateOf(PanelMode.Floating) }
+    val panelOffset = remember { mutableStateOf(DpOffset(48.dp, 48.dp)) }
+    val density = LocalDensity.current
+
+    MaterialTheme {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(DarkBackground)
+                .testTag("canvas"),
+        ) {
+            val maxX = (maxWidth - PanelWidth).coerceAtLeast(0.dp)
+            val maxY = (maxHeight - PanelHeight).coerceAtLeast(0.dp)
+            val placement = when (mode) {
+                PanelMode.Expanded -> Modifier.size(maxWidth, maxHeight)
+                PanelMode.Collapsed ->
+                    Modifier
+                        .offset(panelOffset.value.x, panelOffset.value.y)
+                        .width(PanelWidth)
+                        .wrapContentHeight()
+                PanelMode.Floating ->
+                    Modifier
+                        .offset(panelOffset.value.x, panelOffset.value.y)
+                        .size(PanelWidth, PanelHeight)
+            }
+            Surface(
+                modifier = placement.testTag("watch-list-panel"),
+                color = SurfaceDark,
+                shape = RoundedCornerShape(8.dp),
+                shadowElevation = 16.dp,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .then(if (mode == PanelMode.Collapsed) Modifier else Modifier.fillMaxSize())
+                        .padding(16.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Watch list (${symbols.size})",
+                            modifier = Modifier
+                                .weight(1f)
+                                .pointerInput(maxX, maxY, mode) {
+                                    if (mode == PanelMode.Expanded) return@pointerInput
+                                    detectDragGestures { change, dragAmount ->
+                                        change.consume()
+                                        val current = panelOffset.value
+                                        val nextX = current.x + with(density) { dragAmount.x.toDp() }
+                                        val nextY = current.y + with(density) { dragAmount.y.toDp() }
+                                        panelOffset.value = DpOffset(
+                                            nextX.coerceIn(0.dp, maxX),
+                                            nextY.coerceIn(0.dp, maxY),
+                                        )
+                                    }
+                                },
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Button(
+                            onClick = { adding = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = BrandRed),
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = "Add symbol")
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Add symbol")
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        IconButton(
+                            onClick = {
+                                mode = if (mode == PanelMode.Collapsed) PanelMode.Floating else PanelMode.Collapsed
+                            },
+                        ) {
+                            Icon(
+                                imageVector = if (mode == PanelMode.Collapsed) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
+                                contentDescription = if (mode == PanelMode.Collapsed) "Restore" else "Collapse",
+                                tint = TextSecondary,
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                mode = if (mode == PanelMode.Expanded) PanelMode.Floating else PanelMode.Expanded
+                            },
+                        ) {
+                            Icon(
+                                imageVector = if (mode == PanelMode.Expanded) Icons.Filled.CloseFullscreen else Icons.Filled.OpenInFull,
+                                contentDescription = if (mode == PanelMode.Expanded) "Restore" else "Expand",
+                                tint = TextSecondary,
+                            )
+                        }
+                    }
+                    if (mode != PanelMode.Collapsed) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .border(1.dp, TableHeaderBg, RoundedCornerShape(8.dp))
+                            .background(DarkBackground, RoundedCornerShape(8.dp)),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    TableHeaderBg,
+                                    RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp),
+                                )
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            Text(
+                                text = "Symbol",
+                                color = TextSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        if (symbols.isEmpty()) {
+                            Box(
+                                modifier = Modifier.fillMaxSize().padding(24.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "No symbols yet",
+                                    color = TextSecondary,
+                                    fontSize = 14.sp,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        } else {
+                            symbols.forEach { symbol ->
+                                Text(
+                                    text = symbol,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    color = TextSecondary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            }
+            if (adding) {
+                AddSymbolDialog(
+                    onDismiss = { adding = false },
+                    onAdd = { symbol ->
+                        watchList.add(symbol)
+                        symbols = watchList.symbols()
+                        adding = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddSymbolDialog(
+    onDismiss: () -> Unit,
+    onAdd: (String) -> Unit,
+) {
+    var symbol by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceDark,
+        title = {
+            Text("Add to watchlist", color = Color.White, fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column {
+                Text(
+                    text = "Symbol",
+                    color = TextSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                OutlinedTextField(
+                    value = symbol,
+                    onValueChange = { symbol = it },
+                    singleLine = true,
+                    textStyle = TextStyle(fontSize = 14.sp),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(6.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = DarkBackground,
+                        unfocusedContainerColor = DarkBackground,
+                        focusedBorderColor = TableHeaderBg,
+                        unfocusedBorderColor = TableHeaderBg,
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                    ),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onAdd(symbol.trim()) },
+                enabled = symbol.isNotBlank(),
+            ) {
+                Text("Add")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = TextSecondary)
+            }
+        },
+    )
 }

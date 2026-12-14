@@ -1,5 +1,6 @@
 package capitalkeeper
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -36,20 +37,27 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import capitalkeeper.theme.BrandRed
@@ -58,8 +66,11 @@ import capitalkeeper.theme.SurfaceDark
 import capitalkeeper.theme.TableHeaderBg
 import capitalkeeper.theme.TextSecondary
 
-private val PanelWidth = 640.dp
-private val PanelHeight = 560.dp
+private val DefaultPanelWidth = 640.dp
+private val DefaultPanelHeight = 560.dp
+private val MinPanelWidth = 480.dp
+private val MinPanelHeight = 240.dp
+private val ResizeHandleSize = 24.dp
 
 private enum class PanelMode {
     Floating,
@@ -74,6 +85,7 @@ fun App() {
     var adding by remember { mutableStateOf(false) }
     var mode by remember { mutableStateOf(PanelMode.Floating) }
     val panelOffset = remember { mutableStateOf(DpOffset(48.dp, 48.dp)) }
+    val panelSize = remember { mutableStateOf(DpSize(DefaultPanelWidth, DefaultPanelHeight)) }
     val density = LocalDensity.current
 
     MaterialTheme {
@@ -83,19 +95,21 @@ fun App() {
                 .background(DarkBackground)
                 .testTag("canvas"),
         ) {
-            val maxX = (maxWidth - PanelWidth).coerceAtLeast(0.dp)
-            val maxY = (maxHeight - PanelHeight).coerceAtLeast(0.dp)
+            val canvasWidth = maxWidth
+            val canvasHeight = maxHeight
+            val maxX = (canvasWidth - panelSize.value.width).coerceAtLeast(0.dp)
+            val maxY = (canvasHeight - panelSize.value.height).coerceAtLeast(0.dp)
             val placement = when (mode) {
-                PanelMode.Expanded -> Modifier.size(maxWidth, maxHeight)
+                PanelMode.Expanded -> Modifier.size(canvasWidth, canvasHeight)
                 PanelMode.Collapsed ->
                     Modifier
                         .offset(panelOffset.value.x, panelOffset.value.y)
-                        .width(PanelWidth)
+                        .width(panelSize.value.width)
                         .wrapContentHeight()
                 PanelMode.Floating ->
                     Modifier
                         .offset(panelOffset.value.x, panelOffset.value.y)
-                        .size(PanelWidth, PanelHeight)
+                        .size(panelSize.value.width, panelSize.value.height)
             }
             Surface(
                 modifier = placement.testTag("watch-list-panel"),
@@ -103,6 +117,9 @@ fun App() {
                 shape = RoundedCornerShape(8.dp),
                 shadowElevation = 16.dp,
             ) {
+                Box(
+                    modifier = if (mode == PanelMode.Collapsed) Modifier else Modifier.fillMaxSize(),
+                ) {
                 Column(
                     modifier = Modifier
                         .then(if (mode == PanelMode.Collapsed) Modifier else Modifier.fillMaxSize())
@@ -216,7 +233,17 @@ fun App() {
                         }
                     }
                 }
-            }
+                }
+                if (mode == PanelMode.Floating) {
+                    PanelResizeHandle(
+                        panelSize = panelSize,
+                        panelOffset = panelOffset,
+                        canvasWidth = canvasWidth,
+                        canvasHeight = canvasHeight,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp),
+                    )
+                }
+                }
             }
             if (adding) {
                 AddSymbolDialog(
@@ -228,6 +255,52 @@ fun App() {
                     },
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun PanelResizeHandle(
+    panelSize: MutableState<DpSize>,
+    panelOffset: MutableState<DpOffset>,
+    canvasWidth: Dp,
+    canvasHeight: Dp,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(ResizeHandleSize)
+            .semantics { contentDescription = "Resize" }
+            .pointerInput(canvasWidth, canvasHeight) {
+                detectDragGestures { change, dragAmount ->
+                    change.consume()
+                    val current = panelSize.value
+                    val roomWidth = (canvasWidth - panelOffset.value.x).coerceAtLeast(current.width)
+                    val roomHeight = (canvasHeight - panelOffset.value.y).coerceAtLeast(current.height)
+                    panelSize.value = DpSize(
+                        (current.width + dragAmount.x.toDp()).coerceIn(MinPanelWidth.coerceAtMost(roomWidth), roomWidth),
+                        (current.height + dragAmount.y.toDp()).coerceIn(MinPanelHeight.coerceAtMost(roomHeight), roomHeight),
+                    )
+                }
+            },
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val stroke = 2.dp.toPx()
+            val inset = 1.dp.toPx()
+            drawLine(
+                color = TextSecondary,
+                start = Offset(size.width * 0.42f, size.height - inset),
+                end = Offset(size.width - inset, size.height * 0.42f),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = TextSecondary,
+                start = Offset(size.width * 0.68f, size.height - inset),
+                end = Offset(size.width - inset, size.height * 0.68f),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
         }
     }
 }

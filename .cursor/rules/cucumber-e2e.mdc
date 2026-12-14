@@ -1,0 +1,39 @@
+---
+description: The only tests are Cucumber end-to-end scenarios
+alwaysApply: true
+---
+
+# Cucumber end-to-end only
+
+The only tests in this repository are Cucumber end-to-end scenarios. Do not add JUnit tests, unit tests, or programmatic end-to-end tests.
+
+Day-trader also has those other layers. This project does not, until these rules change.
+
+## Where they live
+
+- Features: `src/desktopTest/resources/features/*.feature` on the application module. While this repo is a single root project, that path is the repo-root `src/desktopTest/resources/features/`.
+- Step definitions: `src/desktopTest/kotlin`, beside the feature they support.
+- Cucumber 7.20.1, the same version as day-trader.
+- Scenarios describe observable behavior, not types, selectors, or call order.
+
+Until a Gradle task runs those features, the first feature change adds that task and uses it. Do not invent another test kind as a stand-in.
+
+## Feature bucket
+
+1. Add a new scenario for the behavior.
+2. Run it and confirm it fails because the behavior is missing, not because Cucumber failed to configure.
+3. Add a step definition only when no existing step can say the same thing.
+4. Write the minimum production code that makes the scenario pass.
+5. Re-run that scenario and report the command. Do not claim done without that run.
+
+## Refactor bucket
+
+Do not change feature files or step definitions. Run the existing Cucumber scenarios and leave them green.
+
+```gherkin
+# ❌ BAD — names an implementation
+Then TouchTurnEngine.evaluate returns READY
+
+# ✅ GOOD — observable outcome
+Then the deployment candle status should be "READY"
+```

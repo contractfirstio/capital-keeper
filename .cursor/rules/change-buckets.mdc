@@ -1,0 +1,31 @@
+---
+description: Classify every change as a refactor or a feature before editing
+alwaysApply: true
+---
+
+# Change buckets
+
+Before editing, classify the work as exactly one bucket and say which one.
+
+## Refactor
+
+Underlying implementation only. Observable behavior stays the same.
+
+- Do not add, edit, or delete tests. That includes `.feature` files, step definitions, and any other test source.
+- Existing Cucumber scenarios must still pass.
+- If the change cannot be done without touching a test, stop. It is a feature change.
+
+## Feature
+
+Adding behavior, changing behavior, or fixing a bug.
+
+- Requires at least one **new** Cucumber scenario. Rewriting an existing scenario is not a substitute.
+- Write that scenario first and confirm it fails before production code. Follow `cucumber-e2e.mdc`.
+- Do not add unit tests or programmatic end-to-end tests.
+
+```text
+❌ "Refactor" that rewrites a scenario so new behavior still matches
+❌ Production code first, scenario added afterward
+✅ Types split and renamed; features untouched; scenarios still green
+✅ New scenario fails, then the smallest production change makes it pass
+```

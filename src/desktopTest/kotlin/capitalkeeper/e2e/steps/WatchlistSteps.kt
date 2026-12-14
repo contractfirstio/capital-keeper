@@ -1,6 +1,7 @@
 package capitalkeeper.e2e.steps
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
@@ -20,6 +21,7 @@ import java.io.File
 class WatchlistSteps {
     private var database: File? = null
     private var panelOrigin: Offset? = null
+    private var panelSize: Size? = null
 
     @Before
     fun isolateWatchList() {
@@ -110,6 +112,39 @@ class WatchlistSteps {
     fun theUserExpandsTheWatchListPanel() {
         AppSession.use {
             onNodeWithContentDescription("Expand").performClick()
+        }
+    }
+
+    @When("the user enlarges the watch list panel")
+    fun theUserEnlargesTheWatchListPanel() {
+        AppSession.use {
+            panelSize = onNodeWithTag("watch-list-panel").fetchSemanticsNode().boundsInRoot.size
+            onNodeWithContentDescription("Resize").performTouchInput {
+                down(center)
+                moveBy(Offset(100f, 80f))
+                up()
+            }
+        }
+    }
+
+    @Then("the watch list panel should be wider and taller")
+    fun theWatchListPanelShouldBeWiderAndTaller() {
+        val origin = checkNotNull(panelSize)
+        AppSession.use {
+            val panel = onNodeWithTag("watch-list-panel").fetchSemanticsNode().boundsInRoot
+            check(panel.width > origin.width + 40f) {
+                "panel width ${panel.width} did not grow past ${origin.width}"
+            }
+            check(panel.height > origin.height + 40f) {
+                "panel height ${panel.height} did not grow past ${origin.height}"
+            }
+        }
+    }
+
+    @When("the user restores the watch list panel")
+    fun theUserRestoresTheWatchListPanel() {
+        AppSession.use {
+            onNodeWithContentDescription("Restore").performClick()
         }
     }
 

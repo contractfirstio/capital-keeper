@@ -20,3 +20,14 @@ Feature: Watch list
     Then the watch list panel should be collapsed on the canvas
     When the user expands the watch list panel
     Then the watch list panel should fill the canvas
+
+  Scenario: Resize the floating watch list panel
+    When the application window opens
+    When the user enlarges the watch list panel
+    Then the watch list panel should be wider and taller
+    And the watch list panel should float inside the canvas
+    When the user expands the watch list panel
+    Then the watch list panel should fill the canvas
+    When the user restores the watch list panel
+    Then the watch list panel should be wider and taller
+    And the watch list panel should float inside the canvas

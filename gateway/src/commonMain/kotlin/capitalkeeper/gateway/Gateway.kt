@@ -20,6 +20,25 @@ data class InstrumentListing(
     val priceBands: List<PriceBand>,
 )
 
+data class ContractRef(
+    val symbol: String,
+    val exchange: String,
+    val primaryExchange: String,
+    val currency: String,
+    val contractId: Long,
+)
+
+data class DailyPrice(
+    val date: String,
+    val open: Double,
+    val high: Double,
+    val low: Double,
+    val close: Double,
+    val volume: Long,
+)
+
 interface Gateway {
     suspend fun resolve(symbol: String): List<InstrumentListing>
+
+    suspend fun dailyPrices(contract: ContractRef): List<DailyPrice>
 }

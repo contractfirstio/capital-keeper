@@ -87,6 +87,25 @@ Feature: Watch list
     Then the screen should show "No listing found."
     And the screen should show "Watch list (0)"
 
+  Scenario: Update daily prices for one symbol
+    When the application window opens
+    When the user adds "QQQ" to the watch list
+    When the user updates prices for "QQQ"
+    Then the screen should show "251 daily prices"
+    And the screen should show "Last close 631.80"
+    When the application window opens again
+    Then the screen should show "251 daily prices"
+    And the screen should show "Last close 631.80"
+
+  Scenario: Each symbol keeps its own daily prices
+    When the application window opens
+    When the user adds "QQQ" to the watch list
+    When the user adds "SPY" to the watch list
+    When the user updates prices for "QQQ"
+    When the user updates prices for "SPY"
+    Then the screen should show "Last close 631.80"
+    And the screen should show "Last close 697.43"
+
   Scenario: Resize the floating watch list panel
     When the application window opens
     When the user enlarges the watch list panel

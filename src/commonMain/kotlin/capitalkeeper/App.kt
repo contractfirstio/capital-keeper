@@ -33,11 +33,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +58,11 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import capitalkeeper.gateway.ContractRef
 import capitalkeeper.theme.BrandRed
+import kotlin.math.abs
+import kotlin.math.round
+import kotlinx.coroutines.launch
 import capitalkeeper.theme.DarkBackground
 import capitalkeeper.theme.SurfaceDark
 import capitalkeeper.theme.TableHeaderBg
@@ -78,6 +84,7 @@ private enum class PanelMode {
 fun App() {
     val gateway = remember { openGateway() }
     val watchList = remember { openWatchList() }
+    val scope = rememberCoroutineScope()
     var symbols by remember { mutableStateOf(watchList.symbols()) }
     var adding by remember { mutableStateOf(false) }
     var mode by remember { mutableStateOf(PanelMode.Floating) }
@@ -244,6 +251,46 @@ fun App() {
                                                 fontSize = 14.sp,
                                             )
                                         }
+                                        if (entry.dailyPriceCount > 0 && entry.lastClose != null) {
+                                            Text(
+                                                text = "${entry.dailyPriceCount} daily prices",
+                                                color = TextSecondary,
+                                                fontSize = 14.sp,
+                                            )
+                                            Text(
+                                                text = "Last close ${formatPrice(entry.lastClose)}",
+                                                color = TextSecondary,
+                                                fontSize = 14.sp,
+                                            )
+                                        }
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            scope.launch {
+                                                val prices = runCatching {
+                                                    gateway.dailyPrices(
+                                                        ContractRef(
+                                                            symbol = entry.symbol,
+                                                            exchange = entry.exchange,
+                                                            primaryExchange = entry.primaryExchange,
+                                                            currency = entry.currency,
+                                                            contractId = entry.contractId,
+                                                        ),
+                                                    )
+                                                }.getOrElse {
+                                                    it.printStackTrace()
+                                                    emptyList()
+                                                }
+                                                if (prices.isEmpty()) return@launch
+                                                watchList.replacePrices(entry.symbol, prices)
+                                                symbols = watchList.symbols()
+                                            }
+                                        },
+                                        modifier = Modifier.semantics {
+                                            contentDescription = "Update prices for ${entry.symbol}"
+                                        },
+                                    ) {
+                                        Text("Update prices", color = TextSecondary, fontSize = 12.sp)
                                     }
                                     IconButton(
                                         onClick = {
@@ -287,6 +334,14 @@ fun App() {
             }
         }
     }
+}
+
+private fun formatPrice(value: Double): String {
+    val cents = round(value * 100).toLong()
+    val whole = abs(cents) / 100
+    val fraction = (abs(cents) % 100).toString().padStart(2, '0')
+    val sign = if (cents < 0) "-" else ""
+    return "$sign$whole.$fraction"
 }
 
 @Composable

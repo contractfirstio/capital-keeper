@@ -86,6 +86,17 @@ class WatchlistSteps {
         AppSession.open()
     }
 
+    @When("the user updates prices for {string}")
+    fun theUserUpdatesPricesFor(symbol: String) {
+        AppSession.use {
+            val before = onAllNodesWithText("Last close", substring = true).fetchSemanticsNodes().size
+            onNodeWithContentDescription("Update prices for $symbol").performClick()
+            waitUntil(timeoutMillis = 5_000) {
+                onAllNodesWithText("Last close", substring = true).fetchSemanticsNodes().size > before
+            }
+        }
+    }
+
     @When("the user confirms the symbol")
     fun theUserConfirmsTheSymbol() {
         AppSession.use {

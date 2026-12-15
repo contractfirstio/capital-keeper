@@ -1,10 +1,13 @@
 package capitalkeeper.ib
 
 import capitalkeeper.gateway.ContractQuery
+import capitalkeeper.gateway.ContractRef
+import capitalkeeper.gateway.DailyPrice
 import capitalkeeper.gateway.Gateway
 import capitalkeeper.gateway.InstrumentListing
 import capitalkeeper.gateway.InstrumentQueries
 import capitalkeeper.gateway.PriceBand
+import com.ib.client.Bar
 import com.ib.client.Contract
 import com.ib.client.ContractDetails
 import com.ib.client.Decimal
@@ -15,6 +18,7 @@ import com.ib.client.EReader
 import com.ib.client.PriceIncrement
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.Collections
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -38,6 +42,8 @@ class IbClient(private val address: GatewayAddress) : Gateway {
     private val details = ConcurrentHashMap<Int, CompletableFuture<List<ContractDetails>>>()
     private val rules = ConcurrentHashMap<Int, CompletableFuture<List<PriceBand>>>()
     private val received = ConcurrentHashMap<Int, MutableList<ContractDetails>>()
+    private val priceRequests = ConcurrentHashMap<Int, CompletableFuture<List<DailyPrice>>>()
+    private val priceBars = ConcurrentHashMap<Int, MutableList<DailyPrice>>()
     private val ready = CompletableFuture<Boolean>()
     private val reqIds = AtomicInteger(1)
     private val socket = EClientSocket(Wrapper(), signal)
@@ -107,6 +113,30 @@ class IbClient(private val address: GatewayAddress) : Gateway {
         return future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).mapNotNull(::toRaw)
     }
 
+    override suspend fun dailyPrices(contract: ContractRef): List<DailyPrice> =
+        suspendCoroutine { continuation ->
+            thread(isDaemon = true, name = "ib-client-prices") {
+                continuation.resumeWith(runCatching { requestPrices(contract) })
+            }
+        }
+
+    private fun requestPrices(contract: ContractRef): List<DailyPrice> {
+        if (!connect()) return emptyList()
+        val reqId = reqIds.getAndIncrement()
+        val future = CompletableFuture<List<DailyPrice>>()
+        priceRequests[reqId] = future
+        priceBars[reqId] = Collections.synchronizedList(mutableListOf())
+        val listed = Contract()
+        listed.conid(contract.contractId.toInt())
+        listed.symbol(contract.symbol)
+        listed.secType("STK")
+        listed.exchange(contract.exchange)
+        listed.primaryExch(contract.primaryExchange)
+        listed.currency(contract.currency)
+        socket.reqHistoricalData(reqId, listed, "", "1 Y", "1 day", "TRADES", 1, 1, false, emptyList())
+        return future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+    }
+
     private fun requestRule(ruleId: Int?): List<PriceBand> {
         if (ruleId == null) return emptyList()
         val future = CompletableFuture<List<PriceBand>>()
@@ -153,6 +183,12 @@ class IbClient(private val address: GatewayAddress) : Gateway {
         }
     }
 
+    private fun sessionDate(raw: String): String {
+        val day = raw.take(8)
+        if (day.length < 8 || day.any { !it.isDigit() }) return raw
+        return "${day.substring(0, 4)}-${day.substring(4, 6)}-${day.substring(6, 8)}"
+    }
+
     private fun whole(value: Decimal?): Int {
         val text = value?.toString()?.trim().orEmpty()
         return text.toDoubleOrNull()?.toInt()?.takeIf { it > 0 } ?: 1
@@ -177,9 +213,29 @@ class IbClient(private val address: GatewayAddress) : Gateway {
             rules.remove(marketRuleId)?.complete(bands)
         }
 
+        override fun historicalData(reqId: Int, bar: Bar) {
+            priceBars[reqId]?.add(
+                DailyPrice(
+                    date = sessionDate(bar.time().orEmpty()),
+                    open = bar.open(),
+                    high = bar.high(),
+                    low = bar.low(),
+                    close = bar.close(),
+                    volume = if (bar.volume().isValid()) bar.volume().longValue() else 0L,
+                ),
+            )
+        }
+
+        override fun historicalDataEnd(reqId: Int, startDateStr: String?, endDateStr: String?) {
+            val found = priceBars.remove(reqId).orEmpty()
+            priceRequests.remove(reqId)?.complete(found.toList())
+        }
+
         override fun error(id: Int, errorTime: Long, errorCode: Int, errorMsg: String?, advancedOrderRejectJson: String?) {
             if (id < 0) return
             details.remove(id)?.complete(emptyList())
+            priceBars.remove(id)
+            priceRequests.remove(id)?.complete(emptyList())
         }
     }
 

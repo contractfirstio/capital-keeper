@@ -1,5 +1,7 @@
 package capitalkeeper
 
+import capitalkeeper.gateway.DailyPrice
+
 data class WatchSymbol(
     val symbol: String,
     val companyName: String,
@@ -13,12 +15,15 @@ data class WatchSymbol(
     val sizeStep: Int,
     val minimumTick: Double,
     val priceBands: String,
+    val dailyPriceCount: Int = 0,
+    val lastClose: Double? = null,
 )
 
 interface WatchList {
     fun symbols(): List<WatchSymbol>
     fun add(symbol: WatchSymbol)
     fun remove(symbol: String)
+    fun replacePrices(symbol: String, prices: List<DailyPrice>)
 }
 
 expect fun openWatchList(): WatchList

@@ -1,5 +1,6 @@
 package capitalkeeper
 
+import capitalkeeper.gateway.DailyPrice
 import java.io.File
 import java.sql.Connection
 import java.sql.DriverManager
@@ -21,10 +22,12 @@ private class SqliteWatchList(private val path: String) : WatchList {
         ensure(connection)
         connection.prepareStatement(
             """
-            SELECT symbol, company_name, venue_line, session_name, currency, exchange,
-                   primary_exchange, contract_id, minimum_size, size_step, minimum_tick, price_bands
-            FROM symbol
-            ORDER BY symbol
+            SELECT s.symbol, s.company_name, s.venue_line, s.session_name, s.currency, s.exchange,
+                   s.primary_exchange, s.contract_id, s.minimum_size, s.size_step, s.minimum_tick, s.price_bands,
+                   (SELECT COUNT(*) FROM price p WHERE p.symbol = s.symbol) AS daily_price_count,
+                   (SELECT p.close_price FROM price p WHERE p.symbol = s.symbol ORDER BY p.session_date DESC LIMIT 1) AS last_close
+            FROM symbol s
+            ORDER BY s.symbol
             """.trimIndent(),
         ).use { statement ->
             statement.executeQuery().use { rows ->
@@ -44,6 +47,8 @@ private class SqliteWatchList(private val path: String) : WatchList {
                                 sizeStep = rows.getInt("size_step"),
                                 minimumTick = rows.getDouble("minimum_tick"),
                                 priceBands = rows.getString("price_bands").orEmpty(),
+                                dailyPriceCount = rows.getInt("daily_price_count"),
+                                lastClose = rows.getDouble("last_close").takeUnless { rows.wasNull() },
                             ),
                         )
                     }
@@ -88,9 +93,50 @@ private class SqliteWatchList(private val path: String) : WatchList {
     override fun remove(symbol: String) {
         use { connection ->
             ensure(connection)
+            connection.prepareStatement("DELETE FROM price WHERE symbol = ?").use { statement ->
+                statement.setString(1, symbol)
+                statement.executeUpdate()
+            }
             connection.prepareStatement("DELETE FROM symbol WHERE symbol = ?").use { statement ->
                 statement.setString(1, symbol)
                 statement.executeUpdate()
+            }
+        }
+    }
+
+    override fun replacePrices(symbol: String, prices: List<DailyPrice>) {
+        if (prices.isEmpty()) return
+        use { connection ->
+            ensure(connection)
+            connection.autoCommit = false
+            try {
+                connection.prepareStatement("DELETE FROM price WHERE symbol = ?").use { statement ->
+                    statement.setString(1, symbol)
+                    statement.executeUpdate()
+                }
+                connection.prepareStatement(
+                    """
+                    INSERT INTO price (
+                        symbol, session_date, open_price, high_price, low_price, close_price, volume
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """.trimIndent(),
+                ).use { statement ->
+                    prices.forEach { price ->
+                        statement.setString(1, symbol)
+                        statement.setString(2, price.date)
+                        statement.setDouble(3, price.open)
+                        statement.setDouble(4, price.high)
+                        statement.setDouble(5, price.low)
+                        statement.setDouble(6, price.close)
+                        statement.setLong(7, price.volume)
+                        statement.addBatch()
+                    }
+                    statement.executeBatch()
+                }
+                connection.commit()
+            } catch (thrown: Exception) {
+                connection.rollback()
+                throw thrown
             }
         }
     }
@@ -140,6 +186,20 @@ private class SqliteWatchList(private val path: String) : WatchList {
             missing.filter { (name, _) -> name !in columns }.forEach { (name, type) ->
                 statement.executeUpdate("ALTER TABLE symbol ADD COLUMN $name $type")
             }
+            statement.executeUpdate(
+                """
+                CREATE TABLE IF NOT EXISTS price (
+                    symbol TEXT NOT NULL,
+                    session_date TEXT NOT NULL,
+                    open_price REAL NOT NULL,
+                    high_price REAL NOT NULL,
+                    low_price REAL NOT NULL,
+                    close_price REAL NOT NULL,
+                    volume INTEGER NOT NULL,
+                    PRIMARY KEY (symbol, session_date)
+                )
+                """.trimIndent(),
+            )
         }
     }
 

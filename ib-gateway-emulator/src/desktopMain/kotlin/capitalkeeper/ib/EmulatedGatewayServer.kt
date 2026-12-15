@@ -70,6 +70,7 @@ class EmulatedGatewayServer {
                 START_API -> writeFrame(output, listOf(NEXT_VALID_ID, "1", "1"))
                 REQ_CONTRACT_DATA -> answerContract(output, fields)
                 REQ_MARKET_RULE -> answerRule(output, fields)
+                REQ_HISTORICAL_DATA -> answerPrices(output, fields)
             }
         }
     }
@@ -83,6 +84,43 @@ class EmulatedGatewayServer {
             writeFrame(output, contractData(reqId, listing))
         }
         writeFrame(output, listOf(CONTRACT_DATA_END, "1", reqId))
+    }
+
+    private fun answerPrices(output: DataOutputStream, fields: List<String>) {
+        val reqId = fields.getOrNull(1) ?: return
+        val contractId = fields.getOrNull(2)?.toIntOrNull()
+        val bars = contractId?.let(PriceCatalog::bars).orEmpty()
+        writeFrame(
+            output,
+            buildList {
+                add(HISTORICAL_DATA)
+                add(reqId)
+                add(bars.size.toString())
+                bars.forEach { addAll(it.fields()) }
+            },
+        )
+        writeFrame(
+            output,
+            listOf(
+                HISTORICAL_DATA_END,
+                reqId,
+                bars.firstOrNull()?.date.orEmpty(),
+                bars.lastOrNull()?.date.orEmpty(),
+            ),
+        )
+    }
+
+    private data class SessionBar(
+        val date: String,
+        val open: String,
+        val high: String,
+        val low: String,
+        val close: String,
+        val volume: String,
+        val wap: String,
+        val count: String,
+    ) {
+        fun fields(): List<String> = listOf(date, open, high, low, close, volume, wap, count)
     }
 
     private fun answerRule(output: DataOutputStream, fields: List<String>) {
@@ -209,6 +247,38 @@ class EmulatedGatewayServer {
         ) = Listing(symbol, companyName, exchange, primaryExchange, currency, contractId, minimum, step, tick)
     }
 
+    private object PriceCatalog {
+        fun bars(contractId: Int): List<SessionBar> = loaded[contractId].orEmpty()
+
+        private val loaded: Map<Int, List<SessionBar>> = load()
+
+        private fun load(): Map<Int, List<SessionBar>> {
+            val stream = PriceCatalog::class.java.getResourceAsStream("/capitalkeeper/daily-prices.csv")
+                ?: error("daily price catalog is missing")
+            return stream.bufferedReader().useLines { lines ->
+                lines.drop(1)
+                    .map { it.split(',') }
+                    .filter { it.size == 7 }
+                    .groupBy(
+                        { it[0].toInt() },
+                        { row ->
+                            SessionBar(
+                                date = row[1],
+                                open = row[2],
+                                high = row[3],
+                                low = row[4],
+                                close = row[5],
+                                volume = row[6],
+                                wap = row[5],
+                                count = "0",
+                            )
+                        },
+                    )
+                    .mapValues { (_, series) -> series.sortedBy { it.date } }
+            }
+        }
+    }
+
     private companion object {
         const val SERVER_VERSION = "199"
         const val START_API = "71"
@@ -218,6 +288,9 @@ class EmulatedGatewayServer {
         const val CONTRACT_DATA_END = "52"
         const val REQ_MARKET_RULE = "91"
         const val MARKET_RULE = "93"
+        const val REQ_HISTORICAL_DATA = "20"
+        const val HISTORICAL_DATA = "17"
+        const val HISTORICAL_DATA_END = "108"
     }
 }
 

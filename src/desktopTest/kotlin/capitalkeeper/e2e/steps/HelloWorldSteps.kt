@@ -22,4 +22,12 @@ class HelloWorldSteps {
             onNodeWithText(text).assertIsDisplayed()
         }
     }
+
+    @Then("the screen should not show {string}")
+    fun theScreenShouldNotShow(text: String) {
+        check(opened)
+        AppSession.use {
+            onNodeWithText(text).assertDoesNotExist()
+        }
+    }
 }

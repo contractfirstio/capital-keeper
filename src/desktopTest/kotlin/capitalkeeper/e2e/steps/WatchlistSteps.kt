@@ -5,6 +5,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -44,9 +47,51 @@ class WatchlistSteps {
 
     @When("the user adds {string} to the watch list")
     fun theUserAddsToTheWatchList(symbol: String) {
+        theUserStartsAdding(symbol)
+        theUserConfirmsTheSymbol()
+    }
+
+    @When("the user starts adding {string}")
+    fun theUserStartsAdding(symbol: String) {
         AppSession.use {
             onNodeWithText("Add symbol").performClick()
             onNode(hasSetTextAction()).performTextInput(symbol)
+            mainClock.advanceTimeBy(500)
+            waitForIdle()
+            waitUntil(timeoutMillis = 3_000) {
+                onAllNodesWithText("From IB:", substring = true).fetchSemanticsNodes().isNotEmpty() ||
+                    onAllNodesWithText("No listing found.").fetchSemanticsNodes().isNotEmpty() ||
+                    onAllNodesWithText("Multiple venues found — select one to continue.").fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+    }
+
+    @When("the user chooses the {string} listing")
+    fun theUserChoosesTheListing(listing: String) {
+        AppSession.use {
+            onNodeWithText(listing).performClick()
+        }
+    }
+
+    @When("the user removes {string} from the watch list")
+    fun theUserRemovesFromTheWatchList(symbol: String) {
+        AppSession.use {
+            onNodeWithContentDescription("Remove $symbol").performClick()
+        }
+    }
+
+    @When("the application window opens again")
+    fun theApplicationWindowOpensAgain() {
+        AppSession.close()
+        AppSession.open()
+    }
+
+    @When("the user confirms the symbol")
+    fun theUserConfirmsTheSymbol() {
+        AppSession.use {
+            waitUntil(timeoutMillis = 3_000) {
+                onAllNodes(hasText("Add") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
             onNodeWithText("Add", substring = false).performClick()
         }
     }

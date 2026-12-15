@@ -5,6 +5,8 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import capitalkeeper.App
+import capitalkeeper.GATEWAY_URL_PROPERTY
+import capitalkeeper.ib.EmulatedGatewayServer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -17,9 +19,14 @@ object AppSession {
     private val stopped = AtomicBoolean(true)
     private val test = AtomicReference<ComposeUiTest?>(null)
     private var worker: Thread? = null
+    private var gateway: EmulatedGatewayServer? = null
 
     fun open() {
         check(worker == null) { "UI session is already open" }
+        val server = EmulatedGatewayServer()
+        server.start()
+        gateway = server
+        System.setProperty(GATEWAY_URL_PROPERTY, server.url)
         stopped.set(false)
         test.set(null)
         val ready = CountDownLatch(1)
@@ -72,5 +79,8 @@ object AppSession {
         worker = null
         test.set(null)
         tasks.clear()
+        System.clearProperty(GATEWAY_URL_PROPERTY)
+        gateway?.stop()
+        gateway = null
     }
 }

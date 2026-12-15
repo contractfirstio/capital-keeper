@@ -14,3 +14,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "capital-keeper"
+include("gateway")
+include("ib-gateway")
+include("ib-gateway-emulator")

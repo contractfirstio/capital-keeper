@@ -1,0 +1,231 @@
+package capitalkeeper.ib
+
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.EOFException
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.Collections
+import kotlin.concurrent.thread
+
+/**
+ * Speaks the TWS string protocol at server version 199, below the protobuf
+ * threshold, so the same IB client can connect here or to a live gateway.
+ */
+class EmulatedGatewayServer {
+    private var serverSocket: ServerSocket? = null
+    private val clients = Collections.synchronizedList(mutableListOf<Socket>())
+
+    val url: String
+        get() {
+            val socket = serverSocket ?: error("emulator is not started")
+            return "ib://127.0.0.1:${socket.localPort}"
+        }
+
+    fun start(port: Int = 0) {
+        val listening = ServerSocket()
+        listening.reuseAddress = true
+        listening.bind(InetSocketAddress("127.0.0.1", port))
+        serverSocket = listening
+        thread(isDaemon = true, name = "ib-gateway-emulator-accept") {
+            while (!listening.isClosed) {
+                val client = try {
+                    listening.accept()
+                } catch (_: Exception) {
+                    break
+                }
+                clients.add(client)
+                thread(isDaemon = true, name = "ib-gateway-emulator") {
+                    try {
+                        serve(client)
+                    } catch (_: EOFException) {
+                    } catch (thrown: Exception) {
+                        thrown.printStackTrace()
+                    } finally {
+                        clients.remove(client)
+                        client.close()
+                    }
+                }
+            }
+        }
+    }
+
+    fun stop() {
+        serverSocket?.close()
+        serverSocket = null
+        clients.toList().forEach { it.close() }
+        clients.clear()
+    }
+
+    private fun serve(client: Socket) {
+        client.tcpNoDelay = true
+        val input = DataInputStream(client.getInputStream())
+        val output = DataOutputStream(client.getOutputStream())
+        readHandshake(input)
+        writeFrame(output, listOf(SERVER_VERSION, "20260101 00:00:00"))
+        while (true) {
+            val fields = readFrame(input)
+            when (fields.firstOrNull()) {
+                START_API -> writeFrame(output, listOf(NEXT_VALID_ID, "1", "1"))
+                REQ_CONTRACT_DATA -> answerContract(output, fields)
+                REQ_MARKET_RULE -> answerRule(output, fields)
+            }
+        }
+    }
+
+    private fun answerContract(output: DataOutputStream, fields: List<String>) {
+        val reqId = fields.getOrNull(2) ?: return
+        val symbol = fields.getOrNull(4).orEmpty()
+        val exchange = fields.getOrNull(10).orEmpty()
+        val currency = fields.getOrNull(12).orEmpty()
+        Catalog.match(symbol, exchange, currency).forEach { listing ->
+            writeFrame(output, contractData(reqId, listing))
+        }
+        writeFrame(output, listOf(CONTRACT_DATA_END, "1", reqId))
+    }
+
+    private fun answerRule(output: DataOutputStream, fields: List<String>) {
+        val ruleId = fields.getOrNull(1)?.toIntOrNull() ?: return
+        val tick = Catalog.tick(ruleId) ?: return
+        writeFrame(
+            output,
+            listOf(MARKET_RULE, ruleId.toString(), "1", "0", tick),
+        )
+    }
+
+    private fun contractData(reqId: String, listing: Listing): List<String> = listOf(
+        CONTRACT_DATA,
+        reqId,
+        listing.symbol,
+        "STK",
+        "",
+        "",
+        "0",
+        "",
+        listing.exchange,
+        listing.currency,
+        listing.symbol,
+        listing.primaryExchange,
+        listing.symbol,
+        listing.contractId.toString(),
+        listing.tick,
+        "",
+        "",
+        listing.primaryExchange,
+        "1",
+        "0",
+        listing.companyName,
+        listing.primaryExchange,
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "0",
+        "0",
+        "0",
+        "",
+        "",
+        listing.contractId.toString(),
+        "",
+        "",
+        listing.minimum.toString(),
+        listing.step.toString(),
+        listing.step.toString(),
+        "0",
+    )
+
+    private fun readHandshake(input: DataInputStream) {
+        val magic = ByteArray(4)
+        input.readFully(magic)
+        val version = ByteArray(input.readInt())
+        input.readFully(version)
+    }
+
+    private fun readFrame(input: DataInputStream): List<String> {
+        val length = input.readInt()
+        val body = ByteArray(length)
+        input.readFully(body)
+        return body.toString(Charsets.UTF_8).split('\u0000').dropLastWhile { it.isEmpty() }
+    }
+
+    private fun writeFrame(output: DataOutputStream, fields: List<String>) {
+        val body = buildString {
+            fields.forEach { append(it).append('\u0000') }
+        }.toByteArray(Charsets.UTF_8)
+        output.writeInt(body.size)
+        output.write(body)
+        output.flush()
+    }
+
+    private data class Listing(
+        val symbol: String,
+        val companyName: String,
+        val exchange: String,
+        val primaryExchange: String,
+        val currency: String,
+        val contractId: Int,
+        val minimum: Int,
+        val step: Int,
+        val tick: String,
+    )
+
+    private object Catalog {
+        fun match(symbol: String, exchange: String, currency: String): List<Listing> =
+            listings.filter { it.symbol == symbol && it.exchange == exchange && it.currency == currency }
+
+        fun tick(ruleId: Int): String? = listings.firstOrNull { it.contractId == ruleId }?.tick
+
+        private val listings = listOf(
+            stock("AAPL", "Apple Inc.", "NASDAQ", "USD", 1001, "0.01"),
+            stock("AMD", "Advanced Micro Devices", "NASDAQ", "USD", 1002, "0.01"),
+            stock("AMZN", "Amazon.com Inc.", "NASDAQ", "USD", 1003, "0.01"),
+            stock("META", "Meta Platforms Inc.", "NASDAQ", "USD", 1004, "0.01"),
+            stock("MSFT", "Microsoft Corp.", "NASDAQ", "USD", 1005, "0.01"),
+            stock("NVDA", "NVIDIA Corp.", "NASDAQ", "USD", 1006, "0.01"),
+            stock("QQQ", "Invesco QQQ Trust", "NASDAQ", "USD", 1007, "0.01"),
+            stock("SPY", "SPDR S&P 500 ETF Trust", "ARCA", "USD", 1008, "0.01"),
+            stock("TSLA", "Tesla Inc.", "NASDAQ", "USD", 1009, "0.01"),
+            stock("700", "Tencent Holdings Ltd.", "SEHK", "HKD", 1010, "0.20", exchange = "SEHK", minimum = 100, step = 100),
+            stock("9988", "Alibaba Group Holding Ltd.", "SEHK", "HKD", 1011, "0.05", exchange = "SEHK", minimum = 100, step = 100),
+            stock("NWG", "NatWest Group plc", "NYSE", "USD", 1012, "0.01"),
+            stock("NWG", "NatWest Group PLC", "LSE", "GBP", 1013, "0.01"),
+        )
+
+        private fun stock(
+            symbol: String,
+            companyName: String,
+            primaryExchange: String,
+            currency: String,
+            contractId: Int,
+            tick: String,
+            exchange: String = "SMART",
+            minimum: Int = 1,
+            step: Int = 1,
+        ) = Listing(symbol, companyName, exchange, primaryExchange, currency, contractId, minimum, step, tick)
+    }
+
+    private companion object {
+        const val SERVER_VERSION = "199"
+        const val START_API = "71"
+        const val NEXT_VALID_ID = "9"
+        const val REQ_CONTRACT_DATA = "9"
+        const val CONTRACT_DATA = "10"
+        const val CONTRACT_DATA_END = "52"
+        const val REQ_MARKET_RULE = "91"
+        const val MARKET_RULE = "93"
+    }
+}
+
+fun main(args: Array<String>) {
+    val port = args.firstOrNull()?.toIntOrNull() ?: error("Usage: EmulatedGatewayServer <port>")
+    val server = EmulatedGatewayServer()
+    server.start(port)
+    println(server.url)
+    Runtime.getRuntime().addShutdownHook(Thread { server.stop() })
+    Thread.currentThread().join()
+}

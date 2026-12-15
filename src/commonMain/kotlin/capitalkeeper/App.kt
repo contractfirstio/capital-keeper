@@ -22,20 +22,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloseFullscreen
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -52,7 +49,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -80,6 +76,7 @@ private enum class PanelMode {
 
 @Composable
 fun App() {
+    val gateway = remember { openGateway() }
     val watchList = remember { openWatchList() }
     var symbols by remember { mutableStateOf(watchList.symbols()) }
     var adding by remember { mutableStateOf(false) }
@@ -221,14 +218,46 @@ fun App() {
                                 )
                             }
                         } else {
-                            symbols.forEach { symbol ->
-                                Text(
-                                    text = symbol,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                    color = TextSecondary,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
+                            symbols.forEach { entry ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 8.dp)) {
+                                        Text(
+                                            text = entry.symbol,
+                                            color = TextSecondary,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        if (entry.companyName.isNotBlank()) {
+                                            Text(
+                                                text = entry.companyName,
+                                                color = TextSecondary,
+                                                fontSize = 14.sp,
+                                            )
+                                        }
+                                        if (entry.venueLine.isNotBlank()) {
+                                            Text(
+                                                text = entry.venueLine,
+                                                color = TextSecondary,
+                                                fontSize = 14.sp,
+                                            )
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            watchList.remove(entry.symbol)
+                                            symbols = watchList.symbols()
+                                        },
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Delete,
+                                            contentDescription = "Remove ${entry.symbol}",
+                                            tint = TextSecondary,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -247,9 +276,10 @@ fun App() {
             }
             if (adding) {
                 AddSymbolDialog(
+                    gateway = gateway,
                     onDismiss = { adding = false },
-                    onAdd = { symbol ->
-                        watchList.add(symbol)
+                    onAdd = { entry ->
+                        watchList.add(entry)
                         symbols = watchList.symbols()
                         adding = false
                     },
@@ -303,59 +333,4 @@ private fun PanelResizeHandle(
             )
         }
     }
-}
-
-@Composable
-private fun AddSymbolDialog(
-    onDismiss: () -> Unit,
-    onAdd: (String) -> Unit,
-) {
-    var symbol by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = SurfaceDark,
-        title = {
-            Text("Add to watchlist", color = Color.White, fontWeight = FontWeight.Bold)
-        },
-        text = {
-            Column {
-                Text(
-                    text = "Symbol",
-                    color = TextSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                OutlinedTextField(
-                    value = symbol,
-                    onValueChange = { symbol = it },
-                    singleLine = true,
-                    textStyle = TextStyle(fontSize = 14.sp),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(6.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = DarkBackground,
-                        unfocusedContainerColor = DarkBackground,
-                        focusedBorderColor = TableHeaderBg,
-                        unfocusedBorderColor = TableHeaderBg,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                    ),
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onAdd(symbol.trim()) },
-                enabled = symbol.isNotBlank(),
-            ) {
-                Text("Add")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = TextSecondary)
-            }
-        },
-    )
 }

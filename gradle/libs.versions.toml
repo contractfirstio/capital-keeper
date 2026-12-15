@@ -6,6 +6,7 @@ cucumber = "7.20.1"
 junit-vintage = "5.11.4"
 junit-platform = "1.11.4"
 sqlite = "3.55.0.0"
+protobuf = "4.29.5"
 compose-icons = "1.7.3"
 
 [libraries]
@@ -18,6 +19,7 @@ compose-ui-test = { group = "org.jetbrains.compose.ui", name = "ui-test", versio
 compose-icons-core = { group = "org.jetbrains.compose.material", name = "material-icons-core", version.ref = "compose-icons" }
 compose-icons-extended = { group = "org.jetbrains.compose.material", name = "material-icons-extended", version.ref = "compose-icons" }
 sqlite-jdbc = { group = "org.xerial", name = "sqlite-jdbc", version.ref = "sqlite" }
+protobuf-java = { group = "com.google.protobuf", name = "protobuf-java", version.ref = "protobuf" }
 
 [plugins]
 jetbrainsCompose = { id = "org.jetbrains.compose", version.ref = "compose" }

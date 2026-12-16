@@ -24,6 +24,7 @@ interface WatchList {
     fun add(symbol: WatchSymbol)
     fun remove(symbol: String)
     fun replacePrices(symbol: String, prices: List<DailyPrice>)
+    fun prices(symbol: String): List<DailyPrice>
 }
 
 expect fun openWatchList(): WatchList

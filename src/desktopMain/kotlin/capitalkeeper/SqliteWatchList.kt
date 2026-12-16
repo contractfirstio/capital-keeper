@@ -141,6 +141,36 @@ private class SqliteWatchList(private val path: String) : WatchList {
         }
     }
 
+    override fun prices(symbol: String): List<DailyPrice> = use { connection ->
+        ensure(connection)
+        connection.prepareStatement(
+            """
+            SELECT session_date, open_price, high_price, low_price, close_price, volume
+            FROM price
+            WHERE symbol = ?
+            ORDER BY session_date
+            """.trimIndent(),
+        ).use { statement ->
+            statement.setString(1, symbol)
+            statement.executeQuery().use { rows ->
+                buildList {
+                    while (rows.next()) {
+                        add(
+                            DailyPrice(
+                                date = rows.getString("session_date"),
+                                open = rows.getDouble("open_price"),
+                                high = rows.getDouble("high_price"),
+                                low = rows.getDouble("low_price"),
+                                close = rows.getDouble("close_price"),
+                                volume = rows.getLong("volume"),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     private fun ensure(connection: Connection) {
         connection.createStatement().use { statement ->
             statement.executeUpdate(

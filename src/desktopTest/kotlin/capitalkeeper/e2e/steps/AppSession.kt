@@ -33,7 +33,7 @@ object AppSession {
         val startup = AtomicReference<Throwable?>(null)
         val thread = Thread {
             try {
-                runSkikoComposeUiTest(size = Size(1024f, 768f)) {
+                runSkikoComposeUiTest(size = Size(1680f, 1050f)) {
                     test.set(this)
                     setContent { App() }
                     waitForIdle()

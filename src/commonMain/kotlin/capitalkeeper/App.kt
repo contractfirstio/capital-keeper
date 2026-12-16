@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import capitalkeeper.gateway.ContractRef
+import capitalkeeper.gateway.DailyPrice
 import capitalkeeper.theme.BrandRed
 import kotlin.math.abs
 import kotlin.math.round
@@ -68,10 +70,10 @@ import capitalkeeper.theme.SurfaceDark
 import capitalkeeper.theme.TableHeaderBg
 import capitalkeeper.theme.TextSecondary
 
-private val DefaultPanelWidth = 640.dp
-private val DefaultPanelHeight = 560.dp
-private val MinPanelWidth = 480.dp
-private val MinPanelHeight = 240.dp
+internal val DefaultPanelWidth = 640.dp
+internal val DefaultPanelHeight = 560.dp
+internal val MinPanelWidth = 480.dp
+internal val MinPanelHeight = 240.dp
 private val ResizeHandleSize = 24.dp
 
 private enum class PanelMode {
@@ -87,6 +89,8 @@ fun App() {
     val scope = rememberCoroutineScope()
     var symbols by remember { mutableStateOf(watchList.symbols()) }
     var adding by remember { mutableStateOf(false) }
+    var chartSymbol by remember { mutableStateOf<String?>(null) }
+    var chartPrices by remember { mutableStateOf<List<DailyPrice>>(emptyList()) }
     var mode by remember { mutableStateOf(PanelMode.Floating) }
     val panelOffset = remember { mutableStateOf(DpOffset(48.dp, 48.dp)) }
     val panelSize = remember { mutableStateOf(DpSize(DefaultPanelWidth, DefaultPanelHeight)) }
@@ -284,6 +288,9 @@ fun App() {
                                                 if (prices.isEmpty()) return@launch
                                                 watchList.replacePrices(entry.symbol, prices)
                                                 symbols = watchList.symbols()
+                                                if (chartSymbol == entry.symbol) {
+                                                    chartPrices = watchList.prices(entry.symbol)
+                                                }
                                             }
                                         },
                                         modifier = Modifier.semantics {
@@ -294,7 +301,26 @@ fun App() {
                                     }
                                     IconButton(
                                         onClick = {
+                                            if (entry.dailyPriceCount == 0) return@IconButton
+                                            val series = watchList.prices(entry.symbol)
+                                            if (series.isEmpty()) return@IconButton
+                                            chartSymbol = entry.symbol
+                                            chartPrices = series
+                                        },
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ShowChart,
+                                            contentDescription = "Chart for ${entry.symbol}",
+                                            tint = TextSecondary,
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
                                             watchList.remove(entry.symbol)
+                                            if (chartSymbol == entry.symbol) {
+                                                chartSymbol = null
+                                                chartPrices = emptyList()
+                                            }
                                             symbols = watchList.symbols()
                                         },
                                     ) {
@@ -321,6 +347,19 @@ fun App() {
                 }
                 }
             }
+            val shown = chartSymbol
+            if (shown != null && chartPrices.isNotEmpty()) {
+                PriceChartPanel(
+                    symbol = shown,
+                    prices = chartPrices,
+                    canvasWidth = canvasWidth,
+                    canvasHeight = canvasHeight,
+                    onClose = {
+                        chartSymbol = null
+                        chartPrices = emptyList()
+                    },
+                )
+            }
             if (adding) {
                 AddSymbolDialog(
                     gateway = gateway,
@@ -336,7 +375,7 @@ fun App() {
     }
 }
 
-private fun formatPrice(value: Double): String {
+internal fun formatPrice(value: Double): String {
     val cents = round(value * 100).toLong()
     val whole = abs(cents) / 100
     val fraction = (abs(cents) % 100).toString().padStart(2, '0')
@@ -345,17 +384,18 @@ private fun formatPrice(value: Double): String {
 }
 
 @Composable
-private fun PanelResizeHandle(
+internal fun PanelResizeHandle(
     panelSize: MutableState<DpSize>,
     panelOffset: MutableState<DpOffset>,
     canvasWidth: Dp,
     canvasHeight: Dp,
+    description: String = "Resize",
     modifier: Modifier = Modifier,
 ) {
     Box(
         modifier = modifier
             .size(ResizeHandleSize)
-            .semantics { contentDescription = "Resize" }
+            .semantics { contentDescription = description }
             .pointerInput(canvasWidth, canvasHeight) {
                 detectDragGestures { change, dragAmount ->
                     change.consume()

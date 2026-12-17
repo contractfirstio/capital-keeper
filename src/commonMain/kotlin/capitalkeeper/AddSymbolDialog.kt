@@ -280,6 +280,7 @@ private fun InstrumentListing.toWatchSymbol(session: String) = WatchSymbol(
     sizeStep = sizeStep,
     minimumTick = minimumTick,
     priceBands = priceBands.joinToString(",") { "${it.lowEdge}:${it.increment}" },
+    securityType = securityType,
 )
 
 private fun currencyFor(session: String): String = when (session) {

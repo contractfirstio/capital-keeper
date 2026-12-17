@@ -24,6 +24,7 @@ private class SqliteWatchList(private val path: String) : WatchList {
             """
             SELECT s.symbol, s.company_name, s.venue_line, s.session_name, s.currency, s.exchange,
                    s.primary_exchange, s.contract_id, s.minimum_size, s.size_step, s.minimum_tick, s.price_bands,
+                   s.security_type,
                    (SELECT COUNT(*) FROM price p WHERE p.symbol = s.symbol) AS daily_price_count,
                    (SELECT p.close_price FROM price p WHERE p.symbol = s.symbol ORDER BY p.session_date DESC LIMIT 1) AS last_close
             FROM symbol s
@@ -47,6 +48,7 @@ private class SqliteWatchList(private val path: String) : WatchList {
                                 sizeStep = rows.getInt("size_step"),
                                 minimumTick = rows.getDouble("minimum_tick"),
                                 priceBands = rows.getString("price_bands").orEmpty(),
+                                securityType = rows.getString("security_type").orEmpty().ifBlank { "STK" },
                                 dailyPriceCount = rows.getInt("daily_price_count"),
                                 lastClose = rows.getDouble("last_close").takeUnless { rows.wasNull() },
                             ),
@@ -69,8 +71,9 @@ private class SqliteWatchList(private val path: String) : WatchList {
                 """
                 INSERT INTO symbol (
                     symbol, company_name, venue_line, session_name, currency, exchange,
-                    primary_exchange, contract_id, minimum_size, size_step, minimum_tick, price_bands
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    primary_exchange, contract_id, minimum_size, size_step, minimum_tick, price_bands,
+                    security_type
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """.trimIndent(),
             ).use { statement ->
                 statement.setString(1, symbol.symbol)
@@ -85,6 +88,7 @@ private class SqliteWatchList(private val path: String) : WatchList {
                 statement.setInt(10, symbol.sizeStep)
                 statement.setDouble(11, symbol.minimumTick)
                 statement.setString(12, symbol.priceBands)
+                statement.setString(13, symbol.securityType.ifBlank { "STK" })
                 statement.executeUpdate()
             }
         }
@@ -187,7 +191,8 @@ private class SqliteWatchList(private val path: String) : WatchList {
                     minimum_size INTEGER,
                     size_step INTEGER,
                     minimum_tick REAL,
-                    price_bands TEXT
+                    price_bands TEXT,
+                    security_type TEXT NOT NULL DEFAULT 'STK'
                 )
                 """.trimIndent(),
             )
@@ -211,6 +216,7 @@ private class SqliteWatchList(private val path: String) : WatchList {
             "size_step" to "INTEGER",
             "minimum_tick" to "REAL",
             "price_bands" to "TEXT",
+            "security_type" to "TEXT NOT NULL DEFAULT 'STK'",
         )
         connection.createStatement().use { statement ->
             missing.filter { (name, _) -> name !in columns }.forEach { (name, type) ->

@@ -79,9 +79,10 @@ class EmulatedGatewayServer {
     private fun answerContract(output: DataOutputStream, fields: List<String>) {
         val reqId = fields.getOrNull(2) ?: return
         val symbol = fields.getOrNull(4).orEmpty()
+        val securityType = fields.getOrNull(5).orEmpty()
         val exchange = fields.getOrNull(10).orEmpty()
         val currency = fields.getOrNull(12).orEmpty()
-        Catalog.match(symbol, exchange, currency).forEach { listing ->
+        Catalog.match(symbol, securityType, exchange, currency).forEach { listing ->
             writeFrame(output, contractData(reqId, listing))
         }
         writeFrame(output, listOf(CONTRACT_DATA_END, "1", reqId))
@@ -90,7 +91,13 @@ class EmulatedGatewayServer {
     private fun answerPrices(output: DataOutputStream, fields: List<String>) {
         val reqId = fields.getOrNull(1) ?: return
         val contractId = fields.getOrNull(2)?.toIntOrNull()
-        val bars = contractId?.let(PriceCatalog::bars).orEmpty()
+        val securityType = fields.getOrNull(4).orEmpty()
+        val listing = contractId?.let(Catalog::findById)
+        val bars = if (listing != null && listing.securityType.equals(securityType, ignoreCase = true)) {
+            PriceCatalog.bars(listing.contractId)
+        } else {
+            emptyList()
+        }
         writeFrame(
             output,
             buildList {
@@ -175,7 +182,7 @@ class EmulatedGatewayServer {
         CONTRACT_DATA,
         reqId,
         listing.symbol,
-        "STK",
+        listing.securityType,
         "",
         "",
         "0",
@@ -249,13 +256,21 @@ class EmulatedGatewayServer {
         val minimum: Int,
         val step: Int,
         val tick: String,
+        val securityType: String,
     )
 
     private object Catalog {
         fun find(symbol: String): Listing? = listings.firstOrNull { it.symbol == symbol }
 
-        fun match(symbol: String, exchange: String, currency: String): List<Listing> =
-            listings.filter { it.symbol == symbol && it.exchange == exchange && it.currency == currency }
+        fun findById(contractId: Int): Listing? = listings.firstOrNull { it.contractId == contractId }
+
+        fun match(symbol: String, securityType: String, exchange: String, currency: String): List<Listing> =
+            listings.filter {
+                it.symbol == symbol &&
+                    it.securityType.equals(securityType, ignoreCase = true) &&
+                    it.exchange == exchange &&
+                    it.currency == currency
+            }
 
         fun tick(ruleId: Int): String? = listings.firstOrNull { it.contractId == ruleId }?.tick
 
@@ -281,6 +296,18 @@ class EmulatedGatewayServer {
             stock("SH", "ProShares Short S&P 500", "ARCA", "USD", 1106, "0.01"),
             stock("PSQ", "ProShares Short QQQ", "ARCA", "USD", 1107, "0.01"),
             stock("BOXX", "Alpha Architect 1-3 Month Box ETF", "BATS", "USD", 1108, "0.01"),
+            stock("DIA", "SPDR Dow Jones Industrial Average ETF Trust", "ARCA", "USD", 1109, "0.01"),
+            stock("VIX", "CBOE Volatility Index", "CBOE", "USD", 1110, "0.01", exchange = "CBOE", securityType = "IND"),
+            stock("DBA", "Invesco DB Agriculture Fund", "ARCA", "USD", 1111, "0.01"),
+            stock("USO", "United States Oil Fund", "ARCA", "USD", 1112, "0.01"),
+            stock("VOO", "Vanguard S&P 500 ETF", "ARCA", "USD", 1113, "0.01"),
+            stock("IVV", "iShares Core S&P 500 ETF", "ARCA", "USD", 1114, "0.01"),
+            stock("XLK", "Technology Select Sector SPDR Fund", "ARCA", "USD", 1115, "0.01"),
+            stock("IAU", "iShares Gold Trust", "ARCA", "USD", 1116, "0.01"),
+            stock("IEF", "iShares 7-10 Year Treasury Bond ETF", "ARCA", "USD", 1117, "0.01"),
+            stock("USDU", "WisdomTree Bloomberg US Dollar Bullish Fund", "ARCA", "USD", 1118, "0.01"),
+            stock("SGOV", "iShares 0-3 Month Treasury Bond ETF", "ARCA", "USD", 1119, "0.01"),
+            stock("BIL", "SPDR Bloomberg 1-3 Month T-Bill ETF", "ARCA", "USD", 1120, "0.01"),
         )
 
         private fun stock(
@@ -293,7 +320,8 @@ class EmulatedGatewayServer {
             exchange: String = "SMART",
             minimum: Int = 1,
             step: Int = 1,
-        ) = Listing(symbol, companyName, exchange, primaryExchange, currency, contractId, minimum, step, tick)
+            securityType: String = "STK",
+        ) = Listing(symbol, companyName, exchange, primaryExchange, currency, contractId, minimum, step, tick, securityType)
     }
 
     private object PriceCatalog {
@@ -330,13 +358,25 @@ class EmulatedGatewayServer {
             val last = dates.lastIndex
             return quoted + mapOf(
                 1101 to compound(dates, listOf(179 to 1.0013, last to 1.00005)),
-                1102 to flat(dates, 150.0),
+                1102 to compound(dates, listOf(last to 1.0008)),
                 1103 to compound(dates, listOf(last to 1.00105)),
                 1104 to compound(dates, listOf(last to 0.9990)),
                 1105 to flat(dates, 25.0),
                 1106 to compound(dates, listOf(189 to 1.0, last to 1.0022)),
                 1107 to compound(dates, listOf(last to 0.9992)),
                 1108 to flat(dates, 91.50),
+                1109 to compound(dates, listOf(last to 1.0006)),
+                1110 to vix(dates),
+                1111 to compound(dates, listOf(last to 1.0003)),
+                1112 to compound(dates, listOf(last to 1.0002)),
+                1113 to compound(dates, listOf(last to 1.0012)),
+                1114 to flat(dates, 100.0),
+                1115 to flat(dates, 100.0),
+                1116 to flat(dates, 100.0),
+                1117 to flat(dates, 100.0),
+                1118 to flat(dates, 25.0),
+                1119 to flat(dates, 100.0),
+                1120 to flat(dates, 91.50),
             )
         }
 
@@ -357,6 +397,14 @@ class EmulatedGatewayServer {
 
         private fun flat(dates: List<String>, price: Double): List<SessionBar> =
             dates.map { date -> bar(date, price) }
+
+        private fun vix(dates: List<String>): List<SessionBar> {
+            var price = 16.0
+            return dates.mapIndexed { index, date ->
+                if (index > 210) price *= 1.014
+                bar(date, price)
+            }
+        }
 
         private fun bar(date: String, close: Double): SessionBar {
             val text = java.lang.Double.toString(close)

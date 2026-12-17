@@ -117,6 +117,20 @@ Feature: Watch list
     Then the watch list panel should be wider and taller
     And the watch list panel should float inside the canvas
 
+  Scenario: A volatility index resolves on CBOE
+    When the application window opens
+    When the user starts adding "VIX"
+    Then the screen should show "CBOE Volatility Index"
+    And the screen should show "From IB: CBOE · USD"
+    And the screen should show "Trading session: US · USD"
+    When the user confirms the symbol
+    Then the screen should show "VIX"
+    And the screen should show "CBOE · USD"
+    And the screen should show "Watch list (1)"
+    When the user updates prices for "VIX"
+    Then the screen should show "251 daily prices"
+    And the screen should show "Last close 27.90"
+
   Scenario: The watch list scrolls when symbols do not fit
     When the application window opens
     Then the watch list should not show a scroll bar

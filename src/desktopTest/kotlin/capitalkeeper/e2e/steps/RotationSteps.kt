@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import io.cucumber.java.en.Then
@@ -28,7 +29,7 @@ class RotationSteps {
         AppSession.use {
             onNodeWithContentDescription("Expand").performClick()
         }
-        listOf("QQQ", "SPY", "IWM", "RSP", "GLD", "TLT", "UUP", "SH", "PSQ", "BOXX").forEach { symbol ->
+        listOf("QQQ", "SPY", "IWM", "RSP", "DIA", "VIX", "GLD", "TLT", "UUP", "SH", "PSQ", "BOXX").forEach { symbol ->
             addFund(symbol)
             updateFund(symbol)
         }
@@ -72,6 +73,32 @@ class RotationSteps {
         AppSession.use {
             onNodeWithContentDescription("Target percent").performTextReplacement(percent)
         }
+    }
+
+    @When("the user sets the cash hurdle to {string}")
+    fun theUserSetsTheCashHurdleTo(percent: String) {
+        AppSession.use {
+            onNodeWithContentDescription("Cash hurdle").performTextReplacement(percent)
+        }
+    }
+
+    @When("the user sets the cooldown sessions to {string}")
+    fun theUserSetsTheCooldownSessionsTo(sessions: String) {
+        AppSession.use {
+            onNodeWithContentDescription("Cooldown sessions").performTextReplacement(sessions)
+        }
+    }
+
+    @When("the user sets the consecutive closes to {string}")
+    fun theUserSetsTheConsecutiveClosesTo(closes: String) {
+        AppSession.use {
+            onNodeWithContentDescription("Consecutive closes").performTextReplacement(closes)
+        }
+    }
+
+    @When("the account holds nothing")
+    fun theAccountHoldsNothing() {
+        System.clearProperty(ACCOUNT_POSITIONS)
     }
 
     @When("the user chooses automated mode")
@@ -231,10 +258,16 @@ class RotationSteps {
 
     private fun updateFund(symbol: String) {
         AppSession.use {
+            val node = onNodeWithContentDescription("Update prices for $symbol")
+            runCatching { node.performScrollTo() }
             val before = onAllNodesWithText("Last close", substring = true).fetchSemanticsNodes().size
-            onNodeWithContentDescription("Update prices for $symbol").performClick()
-            waitUntil(timeoutMillis = 5_000) {
-                onAllNodesWithText("Last close", substring = true).fetchSemanticsNodes().size > before
+            node.performClick()
+            try {
+                waitUntil(timeoutMillis = 8_000) {
+                    onAllNodesWithText("Last close", substring = true).fetchSemanticsNodes().size > before
+                }
+            } catch (error: Throwable) {
+                error("Prices for $symbol were not stored. Last-close rows stayed at $before.")
             }
         }
     }

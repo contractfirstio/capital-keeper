@@ -112,7 +112,7 @@ class IbClient(private val address: GatewayAddress) : Gateway {
         details[reqId] = future
         val contract = Contract()
         contract.symbol(query.symbol)
-        contract.secType("STK")
+        contract.secType(query.securityType)
         contract.exchange(query.exchange)
         contract.currency(query.currency)
         socket.reqContractDetails(reqId, contract)
@@ -135,7 +135,7 @@ class IbClient(private val address: GatewayAddress) : Gateway {
         val listed = Contract()
         listed.conid(contract.contractId.toInt())
         listed.symbol(contract.symbol)
-        listed.secType("STK")
+        listed.secType(contract.securityType.ifBlank { "STK" })
         listed.exchange(contract.exchange)
         listed.primaryExch(contract.primaryExchange)
         listed.currency(contract.currency)
@@ -217,6 +217,7 @@ class IbClient(private val address: GatewayAddress) : Gateway {
                 sizeStep = whole(details.sizeIncrement()),
                 minimumTick = details.minTick(),
                 priceBands = emptyList(),
+                securityType = contract.getSecType().orEmpty().ifBlank { "STK" },
             ),
             ruleId = ruleId,
         )

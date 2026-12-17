@@ -309,6 +309,7 @@ fun App() {
                                                             primaryExchange = entry.primaryExchange,
                                                             currency = entry.currency,
                                                             contractId = entry.contractId,
+                                                            securityType = entry.securityType,
                                                         ),
                                                     )
                                                 }.getOrElse {

@@ -4,6 +4,7 @@ data class ContractQuery(
     val symbol: String,
     val exchange: String,
     val currency: String,
+    val securityType: String = "STK",
 )
 
 object InstrumentQueries {
@@ -17,6 +18,7 @@ object InstrumentQueries {
             listOf(
                 ContractQuery(symbol, "SMART", "USD"),
                 ContractQuery(symbol, "SMART", "GBP"),
+                ContractQuery(symbol, "CBOE", "USD", "IND"),
             )
         }
     }

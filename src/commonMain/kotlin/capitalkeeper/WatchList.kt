@@ -15,6 +15,7 @@ data class WatchSymbol(
     val sizeStep: Int,
     val minimumTick: Double,
     val priceBands: String,
+    val securityType: String = "STK",
     val dailyPriceCount: Int = 0,
     val lastClose: Double? = null,
 )

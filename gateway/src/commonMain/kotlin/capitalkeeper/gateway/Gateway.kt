@@ -18,6 +18,7 @@ data class InstrumentListing(
     val sizeStep: Int,
     val minimumTick: Double,
     val priceBands: List<PriceBand>,
+    val securityType: String = "STK",
 )
 
 data class ContractRef(
@@ -26,6 +27,7 @@ data class ContractRef(
     val primaryExchange: String,
     val currency: String,
     val contractId: Long,
+    val securityType: String = "STK",
 )
 
 data class DailyPrice(

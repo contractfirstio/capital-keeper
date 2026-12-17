@@ -3,6 +3,7 @@ package capitalkeeper.e2e.steps
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import io.cucumber.java.en.Then
 import io.cucumber.java.en.When
 
@@ -19,7 +20,9 @@ class HelloWorldSteps {
     fun theScreenShouldShow(text: String) {
         check(opened)
         AppSession.use {
-            onNodeWithText(text).assertIsDisplayed()
+            val node = onNodeWithText(text)
+            runCatching { node.performScrollTo() }
+            node.assertIsDisplayed()
         }
     }
 

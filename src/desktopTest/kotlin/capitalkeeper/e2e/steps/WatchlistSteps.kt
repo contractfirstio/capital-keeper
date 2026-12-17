@@ -93,9 +93,11 @@ class WatchlistSteps {
     @When("the user updates prices for {string}")
     fun theUserUpdatesPricesFor(symbol: String) {
         AppSession.use {
+            val node = onNodeWithContentDescription("Update prices for $symbol")
+            runCatching { node.performScrollTo() }
             val before = onAllNodesWithText("Last close", substring = true).fetchSemanticsNodes().size
-            onNodeWithContentDescription("Update prices for $symbol").performClick()
-            waitUntil(timeoutMillis = 5_000) {
+            node.performClick()
+            waitUntil(timeoutMillis = 8_000) {
                 onAllNodesWithText("Last close", substring = true).fetchSemanticsNodes().size > before
             }
         }

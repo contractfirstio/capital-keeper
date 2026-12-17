@@ -1,11 +1,13 @@
 package capitalkeeper.ib
 
+import capitalkeeper.gateway.AccountPosition
 import capitalkeeper.gateway.ContractQuery
 import capitalkeeper.gateway.ContractRef
 import capitalkeeper.gateway.DailyPrice
 import capitalkeeper.gateway.Gateway
 import capitalkeeper.gateway.InstrumentListing
 import capitalkeeper.gateway.InstrumentQueries
+import capitalkeeper.gateway.OrderIntent
 import capitalkeeper.gateway.PriceBand
 import com.ib.client.Bar
 import com.ib.client.Contract
@@ -15,6 +17,7 @@ import com.ib.client.DefaultEWrapper
 import com.ib.client.EClientSocket
 import com.ib.client.EJavaSignal
 import com.ib.client.EReader
+import com.ib.client.Order
 import com.ib.client.PriceIncrement
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -23,6 +26,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlin.coroutines.suspendCoroutine
 
@@ -45,6 +49,8 @@ class IbClient(private val address: GatewayAddress) : Gateway {
     private val priceRequests = ConcurrentHashMap<Int, CompletableFuture<List<DailyPrice>>>()
     private val priceBars = ConcurrentHashMap<Int, MutableList<DailyPrice>>()
     private val ready = CompletableFuture<Boolean>()
+    private val positionRequest = AtomicReference<CompletableFuture<List<AccountPosition>>?>(null)
+    private val positionRows = Collections.synchronizedList(mutableListOf<AccountPosition>())
     private val reqIds = AtomicInteger(1)
     private val socket = EClientSocket(Wrapper(), signal)
 
@@ -135,6 +141,50 @@ class IbClient(private val address: GatewayAddress) : Gateway {
         listed.currency(contract.currency)
         socket.reqHistoricalData(reqId, listed, "", "1 Y", "1 day", "TRADES", 1, 1, false, emptyList())
         return future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+    }
+
+    override suspend fun placeOrders(orders: List<OrderIntent>) {
+        if (orders.isEmpty()) return
+        suspendCoroutine { continuation ->
+            thread(isDaemon = true, name = "ib-client-orders") {
+                continuation.resumeWith(runCatching { sendOrders(orders) })
+            }
+        }
+    }
+
+    override suspend fun positions(): List<AccountPosition> =
+        suspendCoroutine { continuation ->
+            thread(isDaemon = true, name = "ib-client-positions") {
+                continuation.resumeWith(runCatching { requestPositions() })
+            }
+        }
+
+    private fun requestPositions(): List<AccountPosition> {
+        if (!connect()) error("The account positions could not be read.")
+        val future = CompletableFuture<List<AccountPosition>>()
+        positionRows.clear()
+        positionRequest.set(future)
+        socket.reqPositions()
+        return future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+    }
+
+    private fun sendOrders(orders: List<OrderIntent>) {
+        if (!connect()) error("gateway is not connected")
+        orders.forEach { intent ->
+            val contract = Contract()
+            contract.symbol(intent.symbol)
+            contract.secType("STK")
+            contract.exchange(intent.exchange)
+            contract.primaryExch(intent.primaryExchange)
+            contract.currency(intent.currency)
+            contract.conid(intent.contractId.toInt())
+            val order = Order()
+            order.action(intent.action)
+            order.orderType("MKT")
+            order.totalQuantity(Decimal.get(intent.quantity.toLong()))
+            order.tif("DAY")
+            socket.placeOrder(reqIds.getAndIncrement(), contract, order)
+        }
     }
 
     private fun requestRule(ruleId: Int?): List<PriceBand> {
@@ -229,6 +279,18 @@ class IbClient(private val address: GatewayAddress) : Gateway {
         override fun historicalDataEnd(reqId: Int, startDateStr: String?, endDateStr: String?) {
             val found = priceBars.remove(reqId).orEmpty()
             priceRequests.remove(reqId)?.complete(found.toList())
+        }
+
+        override fun position(account: String?, contract: com.ib.client.Contract?, pos: Decimal?, avgCost: Double) {
+            val symbol = contract?.symbol().orEmpty()
+            val quantity = pos?.toString()?.toDoubleOrNull() ?: return
+            if (symbol.isBlank() || quantity <= 0.0) return
+            positionRows.add(AccountPosition(symbol, quantity, avgCost))
+        }
+
+        override fun positionEnd() {
+            val found = positionRows.toList()
+            positionRequest.getAndSet(null)?.complete(found)
         }
 
         override fun error(id: Int, errorTime: Long, errorCode: Int, errorMsg: String?, advancedOrderRejectJson: String?) {

@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import io.cucumber.java.After
@@ -32,6 +34,7 @@ class WatchlistSteps {
         file.delete()
         database = file
         System.setProperty("capitalkeeper.db", file.absolutePath)
+        System.clearProperty("capitalkeeper.positions")
         AppSession.open()
     }
 
@@ -39,6 +42,7 @@ class WatchlistSteps {
     fun removeWatchList() {
         AppSession.close()
         System.clearProperty("capitalkeeper.db")
+        System.clearProperty("capitalkeeper.positions")
         val file = database ?: return
         file.delete()
         File("${file.path}-wal").delete()
@@ -201,6 +205,47 @@ class WatchlistSteps {
     fun theUserRestoresTheWatchListPanel() {
         AppSession.use {
             onNodeWithContentDescription("Restore").performClick()
+        }
+    }
+
+    @Then("the watch list should not show a scroll bar")
+    fun theWatchListShouldNotShowAScrollBar() {
+        AppSession.use {
+            onNodeWithContentDescription("Watch list scroll bar").assertDoesNotExist()
+        }
+    }
+
+    @Then("the watch list should show a scroll bar")
+    fun theWatchListShouldShowAScrollBar() {
+        AppSession.use {
+            onNodeWithContentDescription("Watch list scroll bar").assertIsDisplayed()
+        }
+    }
+
+    @Then("the watch list should leave {string} below the panel")
+    fun theWatchListShouldLeaveBelowThePanel(symbol: String) {
+        AppSession.use {
+            onNodeWithText(symbol).fetchSemanticsNode()
+            onNodeWithText(symbol).assertIsNotDisplayed()
+        }
+    }
+
+    @When("the user scrolls the watch list to {string}")
+    fun theUserScrollsTheWatchListTo(symbol: String) {
+        AppSession.use {
+            onNodeWithText(symbol).performScrollTo()
+            waitForIdle()
+        }
+    }
+
+    @Then("the watch list should show {string}")
+    fun theWatchListShouldShow(symbol: String) {
+        AppSession.use {
+            val panel = onNodeWithTag("watch-list-panel").fetchSemanticsNode().boundsInRoot
+            val row = onNodeWithText(symbol).fetchSemanticsNode().boundsInRoot
+            check(row.top >= panel.top && row.bottom <= panel.bottom) {
+                "$symbol bounds $row are outside the watch list $panel"
+            }
         }
     }
 

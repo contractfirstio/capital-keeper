@@ -71,6 +71,7 @@ class EmulatedGatewayServer {
                 REQ_CONTRACT_DATA -> answerContract(output, fields)
                 REQ_MARKET_RULE -> answerRule(output, fields)
                 REQ_HISTORICAL_DATA -> answerPrices(output, fields)
+                REQ_POSITIONS -> answerPositions(output)
             }
         }
     }
@@ -122,6 +123,44 @@ class EmulatedGatewayServer {
     ) {
         fun fields(): List<String> = listOf(date, open, high, low, close, volume, wap, count)
     }
+
+    private fun answerPositions(output: DataOutputStream) {
+        accountPositions().forEach { (symbol, quantity, averageCost) ->
+            val listing = Catalog.find(symbol) ?: return@forEach
+            writeFrame(
+                output,
+                listOf(
+                    POSITION,
+                    "3",
+                    "DU123456",
+                    listing.contractId.toString(),
+                    listing.symbol,
+                    "STK",
+                    "",
+                    "0",
+                    "",
+                    "",
+                    listing.exchange,
+                    listing.currency,
+                    listing.symbol,
+                    listing.symbol,
+                    quantity,
+                    averageCost,
+                ),
+            )
+        }
+        writeFrame(output, listOf(POSITION_END, "1"))
+    }
+
+    private fun accountPositions(): List<Triple<String, String, String>> =
+        System.getProperty(POSITIONS_PROPERTY).orEmpty()
+            .split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .mapNotNull { token ->
+                val parts = token.split(':')
+                if (parts.size != 3) null else Triple(parts[0], parts[1], parts[2])
+            }
 
     private fun answerRule(output: DataOutputStream, fields: List<String>) {
         val ruleId = fields.getOrNull(1)?.toIntOrNull() ?: return
@@ -213,6 +252,8 @@ class EmulatedGatewayServer {
     )
 
     private object Catalog {
+        fun find(symbol: String): Listing? = listings.firstOrNull { it.symbol == symbol }
+
         fun match(symbol: String, exchange: String, currency: String): List<Listing> =
             listings.filter { it.symbol == symbol && it.exchange == exchange && it.currency == currency }
 
@@ -232,6 +273,14 @@ class EmulatedGatewayServer {
             stock("9988", "Alibaba Group Holding Ltd.", "SEHK", "HKD", 1011, "0.05", exchange = "SEHK", minimum = 100, step = 100),
             stock("NWG", "NatWest Group plc", "NYSE", "USD", 1012, "0.01"),
             stock("NWG", "NatWest Group PLC", "LSE", "GBP", 1013, "0.01"),
+            stock("IWM", "iShares Russell 2000 ETF", "ARCA", "USD", 1101, "0.01"),
+            stock("RSP", "Invesco S&P 500 Equal Weight ETF", "ARCA", "USD", 1102, "0.01"),
+            stock("GLD", "SPDR Gold Shares", "ARCA", "USD", 1103, "0.01"),
+            stock("TLT", "iShares 20+ Year Treasury Bond ETF", "ARCA", "USD", 1104, "0.01"),
+            stock("UUP", "Invesco DB US Dollar Index Bullish Fund", "ARCA", "USD", 1105, "0.01"),
+            stock("SH", "ProShares Short S&P 500", "ARCA", "USD", 1106, "0.01"),
+            stock("PSQ", "ProShares Short QQQ", "ARCA", "USD", 1107, "0.01"),
+            stock("BOXX", "Alpha Architect 1-3 Month Box ETF", "BATS", "USD", 1108, "0.01"),
         )
 
         private fun stock(
@@ -255,7 +304,7 @@ class EmulatedGatewayServer {
         private fun load(): Map<Int, List<SessionBar>> {
             val stream = PriceCatalog::class.java.getResourceAsStream("/capitalkeeper/daily-prices.csv")
                 ?: error("daily price catalog is missing")
-            return stream.bufferedReader().useLines { lines ->
+            val quoted = stream.bufferedReader().useLines { lines ->
                 lines.drop(1)
                     .map { it.split(',') }
                     .filter { it.size == 7 }
@@ -276,6 +325,42 @@ class EmulatedGatewayServer {
                     )
                     .mapValues { (_, series) -> series.sortedBy { it.date } }
             }
+            val dates = quoted[1007].orEmpty().map { it.date }
+            if (dates.isEmpty()) return quoted
+            val last = dates.lastIndex
+            return quoted + mapOf(
+                1101 to compound(dates, listOf(179 to 1.0013, last to 1.00005)),
+                1102 to flat(dates, 150.0),
+                1103 to compound(dates, listOf(last to 1.00105)),
+                1104 to compound(dates, listOf(last to 0.9990)),
+                1105 to flat(dates, 25.0),
+                1106 to compound(dates, listOf(189 to 1.0, last to 1.0022)),
+                1107 to compound(dates, listOf(last to 0.9992)),
+                1108 to flat(dates, 91.50),
+            )
+        }
+
+        private fun compound(dates: List<String>, steps: List<Pair<Int, Double>>, start: Double = 100.0): List<SessionBar> {
+            var price = start
+            return dates.mapIndexed { index, date ->
+                var daily = steps.last().second
+                for ((until, rate) in steps) {
+                    if (index <= until) {
+                        daily = rate
+                        break
+                    }
+                }
+                price *= daily
+                bar(date, price)
+            }
+        }
+
+        private fun flat(dates: List<String>, price: Double): List<SessionBar> =
+            dates.map { date -> bar(date, price) }
+
+        private fun bar(date: String, close: Double): SessionBar {
+            val text = java.lang.Double.toString(close)
+            return SessionBar(date, text, text, text, text, "1000000", text, "0")
         }
     }
 
@@ -291,6 +376,10 @@ class EmulatedGatewayServer {
         const val REQ_HISTORICAL_DATA = "20"
         const val HISTORICAL_DATA = "17"
         const val HISTORICAL_DATA_END = "108"
+        const val REQ_POSITIONS = "61"
+        const val POSITION = "61"
+        const val POSITION_END = "62"
+        const val POSITIONS_PROPERTY = "capitalkeeper.positions"
     }
 }
 

@@ -1,6 +1,8 @@
 package capitalkeeper
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollbarStyle
+import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,6 +21,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.rememberScrollbarAdapter
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -75,6 +81,14 @@ internal val DefaultPanelHeight = 560.dp
 internal val MinPanelWidth = 480.dp
 internal val MinPanelHeight = 240.dp
 private val ResizeHandleSize = 24.dp
+private val WatchListScrollbar = ScrollbarStyle(
+    minimalHeight = 16.dp,
+    thickness = 8.dp,
+    shape = RoundedCornerShape(4.dp),
+    hoverDurationMillis = 300,
+    unhoverColor = TextSecondary,
+    hoverColor = Color.White,
+)
 
 private enum class PanelMode {
     Floating,
@@ -86,10 +100,12 @@ private enum class PanelMode {
 fun App() {
     val gateway = remember { openGateway() }
     val watchList = remember { openWatchList() }
+    val rotationStore = remember { openRotationStore() }
     val scope = rememberCoroutineScope()
     var symbols by remember { mutableStateOf(watchList.symbols()) }
     var adding by remember { mutableStateOf(false) }
     var chartSymbol by remember { mutableStateOf<String?>(null) }
+    var rotationOpen by remember { mutableStateOf(false) }
     var chartPrices by remember { mutableStateOf<List<DailyPrice>>(emptyList()) }
     var mode by remember { mutableStateOf(PanelMode.Floating) }
     val panelOffset = remember { mutableStateOf(DpOffset(48.dp, 48.dp)) }
@@ -167,6 +183,12 @@ fun App() {
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Add symbol")
                         }
+                        TextButton(
+                            onClick = { rotationOpen = true },
+                            modifier = Modifier.semantics { contentDescription = "Open rotation" },
+                        ) {
+                            Text("ACS", color = TextSecondary, fontSize = 14.sp)
+                        }
                         Spacer(modifier = Modifier.width(8.dp))
                         IconButton(
                             onClick = {
@@ -229,6 +251,14 @@ fun App() {
                                 )
                             }
                         } else {
+                            val scroll = rememberScrollState()
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .verticalScroll(scroll)
+                                    .padding(end = 12.dp),
+                            ) {
                             symbols.forEach { entry ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -332,6 +362,18 @@ fun App() {
                                     }
                                 }
                             }
+                            }
+                            if (scroll.maxValue > 0) {
+                                VerticalScrollbar(
+                                    adapter = rememberScrollbarAdapter(scroll),
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .fillMaxHeight()
+                                        .semantics { contentDescription = "Watch list scroll bar" },
+                                    style = WatchListScrollbar,
+                                )
+                            }
+                            }
                         }
                     }
                 }
@@ -358,6 +400,16 @@ fun App() {
                         chartSymbol = null
                         chartPrices = emptyList()
                     },
+                )
+            }
+            if (rotationOpen) {
+                RotationPanel(
+                    gateway = gateway,
+                    watchList = watchList,
+                    store = rotationStore,
+                    canvasWidth = canvasWidth,
+                    canvasHeight = canvasHeight,
+                    onClose = { rotationOpen = false },
                 )
             }
             if (adding) {

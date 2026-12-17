@@ -116,3 +116,21 @@ Feature: Watch list
     When the user restores the watch list panel
     Then the watch list panel should be wider and taller
     And the watch list panel should float inside the canvas
+
+  Scenario: The watch list scrolls when symbols do not fit
+    When the application window opens
+    Then the watch list should not show a scroll bar
+    When the user adds "AAPL" to the watch list
+    When the user adds "AMD" to the watch list
+    When the user adds "AMZN" to the watch list
+    When the user adds "META" to the watch list
+    When the user adds "MSFT" to the watch list
+    When the user adds "NVDA" to the watch list
+    When the user adds "QQQ" to the watch list
+    When the user adds "SPY" to the watch list
+    When the user adds "TSLA" to the watch list
+    When the user adds "UUP" to the watch list
+    Then the watch list should show a scroll bar
+    And the watch list should leave "UUP" below the panel
+    When the user scrolls the watch list to "UUP"
+    Then the watch list should show "UUP"

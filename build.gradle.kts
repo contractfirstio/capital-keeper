@@ -39,6 +39,10 @@ kotlin {
 
 tasks.named<Test>("desktopTest") {
     useJUnitPlatform()
+    val scenario = System.getProperty("cucumber.filter.name")
+    if (!scenario.isNullOrBlank()) {
+        systemProperty("cucumber.filter.name", scenario)
+    }
     filter {
         includeTestsMatching("capitalkeeper.e2e.CucumberTestSuite")
     }

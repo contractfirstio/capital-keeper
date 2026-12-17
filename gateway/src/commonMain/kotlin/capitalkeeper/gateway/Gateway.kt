@@ -37,8 +37,28 @@ data class DailyPrice(
     val volume: Long,
 )
 
+data class AccountPosition(
+    val symbol: String,
+    val quantity: Double,
+    val averageCost: Double,
+)
+
+data class OrderIntent(
+    val symbol: String,
+    val action: String,
+    val quantity: Int,
+    val exchange: String,
+    val primaryExchange: String,
+    val currency: String,
+    val contractId: Long,
+)
+
 interface Gateway {
     suspend fun resolve(symbol: String): List<InstrumentListing>
 
     suspend fun dailyPrices(contract: ContractRef): List<DailyPrice>
+
+    suspend fun placeOrders(orders: List<OrderIntent>)
+
+    suspend fun positions(): List<AccountPosition>
 }
